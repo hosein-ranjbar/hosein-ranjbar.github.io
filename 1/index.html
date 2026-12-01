@@ -1,0 +1,598 @@
+<!DOCTYPE html>  
+<html lang="fa">  
+<head>  
+<meta charset="UTF-8">  
+<meta name="viewport" content="width=device-width, initial-scale=1.0">  
+<title>DMX - Soft Rain</title>  
+<style>  
+*{margin:0;padding:0;box-sizing:border-box}  
+:root{--accent:255,255,255}  
+html,body{width:100%;height:100%;overflow:hidden;background:#000}  
+canvas{display:block;width:100%;height:100%}  
+.dmx-logo{display:none}
+
+
+.lock{
+position:fixed;left:50%;top:50%;
+transform:translate(-50%,-50%);
+display:flex;gap:12px;height:108px;
+align-items:center;z-index:5;
+}
+.number-wheel{
+width:54px;height:108px;position:relative;
+overflow:hidden;touch-action:none;cursor:grab;
+user-select:none;
+}
+.number-wheel:active{cursor:grabbing}
+.number{
+position:absolute;left:0;width:100%;height:36px;
+display:flex;align-items:center;justify-content:center;
+color:rgb(var(--accent));font:300 23px Arial,sans-serif;
+pointer-events:none;
+}
+.number.active{font-size:32px;font-weight:400}
+
+
+.send-email,.send-tel{
+position:fixed;right:18px;bottom:16px;
+color:rgb(var(--accent));font:400 9px Arial,sans-serif;
+letter-spacing:2px;text-decoration:none;z-index:10;
+opacity:0;visibility:hidden;pointer-events:none;
+transition:opacity .35s,color .3s,visibility .35s;
+}
+.send-email{right:18px}
+.send-tel{right:85px}
+.send-email.visible,.send-tel.visible{
+opacity:.65;visibility:visible;pointer-events:auto;
+}
+.send-email:hover,.send-tel:hover{opacity:1}
+
+
+.speed-control{
+position:fixed;right:12px;top:50%;
+transform:translateY(-50%);
+z-index:10;width:35px;height:130px;
+display:flex;align-items:center;justify-content:center;
+background:transparent;border:0;box-shadow:none;
+touch-action:none;user-select:none;
+opacity:0;visibility:hidden;pointer-events:none;
+transition:opacity .35s,visibility .35s;
+}
+.speed-control.visible{
+opacity:1;visibility:visible;pointer-events:auto;
+}
+.wheel{
+width:100%;height:100%;position:relative;
+overflow:hidden;touch-action:none;cursor:grab;
+}
+.wheel:active{cursor:grabbing}
+.wheel-lines{
+position:absolute;width:100%;left:0;top:50%;
+transform:translateY(-50%);
+display:flex;flex-direction:column;
+align-items:center;will-change:transform;
+}
+.wheel-lines span{
+flex-shrink:0;display:block;width:9px;height:1.5px;
+margin:5px 0;border-radius:5px;
+background:rgba(235,245,255,.58);
+}
+.wheel-center{
+position:absolute;width:100%;height:22px;top:50%;
+transform:translateY(-50%);border:0;
+pointer-events:none;z-index:2;
+}
+.speed-value{display:none}
+
+
+@media(max-width:500px){
+.lock{gap:7px}.number-wheel{width:48px}
+.speed-control{right:12px}
+.send-email,.send-tel{bottom:16px}
+}
+</style>
+
+
+</head>  
+<body>  
+<canvas id="c"></canvas>
+
+
+<div class="lock">  
+  <div class="number-wheel" data-letter="D"></div>  
+  <div class="number-wheel" data-letter="M"></div>  
+  <div class="number-wheel" data-letter="X"></div>  
+</div>  
+<a class="send-email" href="mailto:">EMAIL</a>
+<a class="send-tel" href="tel:">TEL</a>
+
+
+<div class="speed-control" id="speedControl">  
+  <div class="wheel" id="wheel">  
+    <div class="wheel-lines" id="wheelLines"></div>  
+    <div class="wheel-center"></div>  
+  </div>  
+  <div class="speed-value" id="speedValue"></div>  
+</div>  
+<script>  
+/* =========================  
+   THEME AND NUMBER WHEELS  
+========================= */  
+  
+const wheels=[];  
+const values=["1","2","3","4","5","6","7","8","9"];  
+let isDMX=false;  
+  
+function updateTheme(){  
+  const active=wheels.length===3 &&  
+    wheels[0].selected==="D" &&  
+    wheels[1].selected==="M" &&  
+    wheels[2].selected==="X";  
+  
+  if(active===isDMX)return;  
+  isDMX=active;  
+  
+  document.documentElement.style.setProperty(  
+    "--accent",active?"255,35,58":"255,255,255"  
+  );  
+  
+  document.querySelector(".speed-control").classList.toggle("visible",active);  
+  document.querySelector(".send-email").classList.toggle("visible",active);  
+  document.querySelector(".send-tel").classList.toggle("visible",active);  
+  
+  updateWheel();  
+}  
+  
+class NumberWheel{  
+  constructor(el){  
+    this.el=el;  
+    this.items=[...values,el.dataset.letter];  
+    this.position=0;  
+    this.velocity=0;  
+    this.dragging=false;  
+    this.lastY=0;  
+    this.selected="";  
+    this.nodes=[];  
+  
+    for(let i=0;i<3;i++){  
+      const node=document.createElement("div");  
+      node.className="number";  
+      this.el.appendChild(node);  
+      this.nodes.push(node);  
+    }  
+    this.render();  
+    this.bind();  
+  }  
+  
+  getValue(index){  
+    return this.items[(index%10+10)%10];  
+  }  
+  
+  render(){  
+    const base=Math.round(this.position);  
+    const fraction=this.position-base;  
+  
+    this.nodes.forEach((node,i)=>{  
+      const distance=(i-1)-fraction;  
+      node.textContent=this.getValue(base+i-1);  
+      node.style.top=(54-18+distance*36)+"px";  
+      node.style.opacity=Math.max(.25,1-Math.abs(distance)*.5);  
+      node.style.transform=`scale(${Math.max(.7,1-Math.abs(distance)*.18)})`;  
+      node.classList.toggle("active",i===1 && Math.abs(fraction)<.5);  
+    });  
+  
+    this.selected=this.getValue(Math.round(this.position));  
+    updateTheme();  
+  }  
+  
+  bind(){  
+    this.el.addEventListener("pointerdown",e=>{  
+      this.dragging=true;  
+      this.lastY=e.clientY;  
+      this.velocity=0;  
+      this.el.setPointerCapture(e.pointerId);  
+    });  
+  
+    this.el.addEventListener("pointermove",e=>{  
+      if(!this.dragging)return;  
+      const delta=(this.lastY-e.clientY)/36;  
+      this.position+=delta;  
+      this.velocity=delta;  
+      this.lastY=e.clientY;  
+      this.render();  
+    });  
+  
+    const release=()=>this.dragging=false;  
+    this.el.addEventListener("pointerup",release);  
+    this.el.addEventListener("pointercancel",release);  
+  
+    this.el.addEventListener("wheel",e=>{  
+      e.preventDefault();  
+      this.position+=Math.sign(e.deltaY)*.45;  
+      this.velocity=Math.sign(e.deltaY)*.12;  
+      this.render();  
+    },{passive:false});  
+  }  
+  
+  update(){  
+    if(this.dragging)return;  
+  
+    if(Math.abs(this.velocity)>.003){  
+      this.position+=this.velocity;  
+      this.velocity*=.91;  
+    }else{  
+      this.velocity=0;  
+      const target=Math.round(this.position);  
+      this.position+=(target-this.position)*.2;  
+      if(Math.abs(target-this.position)<.001)this.position=target;  
+    }  
+    this.render();  
+  }  
+}  
+  
+document.querySelectorAll(".number-wheel").forEach(el=>{  
+  wheels.push(new NumberWheel(el));  
+});  
+  
+/* =========================  
+   ORIGINAL SPEED WHEEL  
+========================= */  
+  
+const wheel=document.getElementById("wheel");  
+const wheelLines=document.getElementById("wheelLines");  
+const speedValue=document.getElementById("speedValue");  
+  
+const LINE_STEP=13;  
+const LINE_COUNT=31;  
+  
+let dragging=false;  
+let lastY=0;  
+let velocity=0;  
+let offset=0;  
+  
+let targetSpeed=10;  
+let currentSpeed=10;  
+  
+for(let i=0;i<LINE_COUNT;i++){  
+  const line=document.createElement("span");  
+  wheelLines.appendChild(line);  
+}  
+const lines=[...wheelLines.children];  
+  
+function updateSpeedDisplay(){}  
+  
+function updateWheel(){  
+  wheelLines.style.transform=`translateY(calc(-50% + ${offset}px))`;  
+  
+  lines.forEach((line,i)=>{  
+    const position=(i-15)*LINE_STEP+offset;  
+    const distance=Math.abs(position);  
+    const fade=Math.max(.28,1-distance/75);  
+    const isCenter=distance<LINE_STEP/2;  
+    const isMajor=i%3===0;  
+  
+    line.style.width=isCenter?"18px":isMajor?"13px":"10px";  
+    line.style.height=isCenter?"2px":"1.5px";  
+    line.style.opacity=isCenter?1:fade*.9;  
+  
+    line.style.background=isCenter  
+      ?(isDMX?"rgba(255,35,58,1)":"rgba(255,110,25,1)")  
+      :`rgba(${isDMX?"255,70,85":"235,245,255"},${.62*fade})`;  
+  
+    line.style.boxShadow=isCenter  
+      ?(isDMX  
+        ?"0 0 5px rgba(255,35,58,.8),0 0 12px rgba(255,35,58,.4)"  
+        :"0 0 5px rgba(255,100,15,.8),0 0 12px rgba(255,80,0,.4)")  
+      :"none";  
+  });  
+}  
+  
+function moveWheel(delta){  
+  const smoothDelta=delta*.55;  
+  offset+=smoothDelta;  
+  
+  while(offset>=LINE_STEP)offset-=LINE_STEP;  
+  while(offset<=-LINE_STEP)offset+=LINE_STEP;  
+  
+  targetSpeed=Math.max(MIN_SPEED,Math.min(MAX_SPEED,  
+    targetSpeed+smoothDelta*.8));  
+  
+  updateSpeedDisplay();  
+  updateWheel();  
+}  
+  
+const MIN_SPEED=-100;  
+const MAX_SPEED=100;  
+  
+wheel.addEventListener("pointerdown",e=>{  
+  if(!isDMX)return;  
+  dragging=true;  
+  lastY=e.clientY;  
+  velocity=0;  
+  wheel.setPointerCapture(e.pointerId);  
+});  
+  
+wheel.addEventListener("pointermove",e=>{  
+  if(!dragging)return;  
+  const delta=lastY-e.clientY;  
+  moveWheel(delta);  
+  velocity=delta*.35;  
+  lastY=e.clientY;  
+});  
+  
+function stopDrag(){dragging=false}  
+wheel.addEventListener("pointerup",stopDrag);  
+wheel.addEventListener("pointercancel",stopDrag);  
+  
+/* Scroll outside number wheels controls rain speed */  
+window.addEventListener("wheel",e=>{  
+  if(e.target.closest(".number-wheel"))return;  
+  if(!isDMX)return;  
+  e.preventDefault();  
+  moveWheel(-e.deltaY*.2);  
+},{passive:false});  
+  
+function animateWheel(){  
+  if(!dragging&&Math.abs(velocity)>.08){  
+    moveWheel(velocity*.35);  
+    velocity*=.90;  
+  }else if(!dragging){  
+    velocity=0;  
+  }  
+  requestAnimationFrame(animateWheel);  
+}  
+updateWheel();  
+animateWheel();  
+  
+/* =========================  
+   RAIN AND COLLISIONS  
+========================= */  
+  
+const canvas=document.getElementById("c");  
+const ctx=canvas.getContext("2d");  
+let W,H,dpr=1;  
+let particles=[];  
+let sparks=[];  
+  
+const COUNT=260;  
+  
+function random(min,max){return Math.random()*(max-min)+min}  
+  
+function createParticle(initial=false){  
+  return {  
+    x:random(0,W),  
+    y:initial?random(0,H):random(-50,-5),  
+    radius:random(.35,1.5),  
+    speed:random(.08,.38),  
+    opacity:random(.04,.55),  
+    drift:random(-.025,.025),  
+    phase:random(0,Math.PI*2),  
+    pulse:random(.002,.012),  
+    hit:false  
+  };  
+}  
+  
+const maskCanvas=document.createElement("canvas");  
+const maskCtx=maskCanvas.getContext("2d",{willReadFrequently:true});  
+let logoMask=null,maskWidth=0,maskHeight=0;  
+  
+function buildLogoMask(){  
+  maskCanvas.width=W*dpr;  
+  maskCanvas.height=H*dpr;  
+  maskWidth=maskCanvas.width;  
+  maskHeight=maskCanvas.height;  
+  
+  maskCtx.setTransform(dpr,0,0,dpr,0,0);  
+  maskCtx.clearRect(0,0,W,H);  
+  
+  const nodes=[...document.querySelectorAll(".number-wheel .number")];  
+  
+  nodes.forEach(node=>{  
+    const rect=node.getBoundingClientRect();  
+    const style=getComputedStyle(node);  
+    if(parseFloat(style.opacity)<.08)return;  
+  
+    maskCtx.font=`${style.fontWeight} ${style.fontSize} Arial`;  
+    maskCtx.textAlign="center";  
+    maskCtx.textBaseline="middle";  
+    maskCtx.fillStyle="#fff";  
+    maskCtx.fillText(node.textContent,rect.left+rect.width/2,rect.top+rect.height/2);  
+  });  
+  
+  logoMask=maskCtx.getImageData(0,0,maskWidth,maskHeight).data;  
+}  
+  
+function checkLogoCollision(x,y){  
+  if(!logoMask)return false;  
+  const px=Math.floor(x*dpr),py=Math.floor(y*dpr);  
+  if(px<0||py<0||px>=maskWidth||py>=maskHeight)return false;  
+  return logoMask[(py*maskWidth+px)*4+3]>45;  
+}  
+  
+/* Audio engine retained */  
+let audioContext=null,audioEnabled=false,audioInitializing=false,lastSoundTime=0;  
+  
+function enableAudio(){  
+  if(audioEnabled||audioInitializing)return;  
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;  
+  if(!AudioContextClass)return;  
+  audioInitializing=true;  
+  try{  
+    if(!audioContext)audioContext=new AudioContextClass();  
+    audioContext.resume().then(()=>{  
+      audioEnabled=audioContext.state==="running";  
+      audioInitializing=false;  
+    }).catch(()=>audioInitializing=false);  
+  }catch(error){audioInitializing=false}  
+}  
+  
+document.addEventListener("pointerdown",enableAudio,{once:true});  
+  
+function playMetalDrop(){  
+  if(!audioEnabled||!audioContext||audioContext.state!=="running")return;  
+  const now=audioContext.currentTime;  
+  if(now-lastSoundTime<.035)return;  
+  lastSoundTime=now;  
+  
+  const volume=random(.025,.055),frequency=random(1100,1900);  
+  const oscillator=audioContext.createOscillator();  
+  const gain=audioContext.createGain();  
+  
+  oscillator.type="sine";  
+  oscillator.frequency.setValueAtTime(frequency,now);  
+  oscillator.frequency.exponentialRampToValueAtTime(frequency*.48,now+.09);  
+  gain.gain.setValueAtTime(volume,now);  
+  gain.gain.exponentialRampToValueAtTime(.0001,now+.14);  
+  oscillator.connect(gain);  
+  gain.connect(audioContext.destination);  
+  oscillator.start(now);  
+  oscillator.stop(now+.15);  
+  
+  const size=Math.floor(audioContext.sampleRate*.035);  
+  const buffer=audioContext.createBuffer(1,size,audioContext.sampleRate);  
+  const data=buffer.getChannelData(0);  
+  for(let i=0;i<size;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/size,4);  
+  
+  const source=audioContext.createBufferSource();  
+  const filter=audioContext.createBiquadFilter();  
+  const noiseGain=audioContext.createGain();  
+  source.buffer=buffer;  
+  filter.type="bandpass";  
+  filter.frequency.value=2300;  
+  filter.Q.value=1.5;  
+  noiseGain.gain.setValueAtTime(volume*.7,now);  
+  noiseGain.gain.exponentialRampToValueAtTime(.0001,now+.04);  
+  source.connect(filter);  
+  filter.connect(noiseGain);  
+  noiseGain.connect(audioContext.destination);  
+  source.start(now);  
+}  
+  
+function createSpark(x,y){  
+  playMetalDrop();  
+  sparks.push({x,y,life:1,radius:random(1.5,2.5),type:"ring"});  
+  const count=Math.floor(random(3,6));  
+  
+  for(let i=0;i<count;i++){  
+    const angle=random(0,Math.PI*2),force=random(.4,1.8);  
+    sparks.push({  
+      x,y,vx:Math.cos(angle)*force,vy:Math.sin(angle)*force,  
+      life:random(.65,1),radius:random(.6,1.4),type:"particle"  
+    });  
+  }  
+  if(sparks.length>180)sparks.splice(0,sparks.length-180);  
+}  
+  
+function animateSparks(){  
+  const color=isDMX?"255,35,58":"255,255,255";  
+  
+  for(let i=sparks.length-1;i>=0;i--){  
+    const s=sparks[i];  
+    s.life-=s.type==="ring"?.055:.035;  
+    if(s.life<=0){sparks.splice(i,1);continue}  
+  
+    if(s.type==="ring"){  
+      const radius=s.radius+(1-s.life)*7;  
+      ctx.beginPath();  
+      ctx.arc(s.x,s.y,radius,0,Math.PI*2);  
+      ctx.strokeStyle=`rgba(${color},${s.life*.8})`;  
+      ctx.lineWidth=.8;  
+      ctx.stroke();  
+  
+      ctx.beginPath();  
+      ctx.arc(s.x,s.y,radius*.6,0,Math.PI*2);  
+      ctx.fillStyle=`rgba(${color},${s.life*.12})`;  
+      ctx.fill();  
+    }else{  
+      s.x+=s.vx;s.y+=s.vy;  
+      s.vx*=.94;s.vy*=.94;  
+      ctx.beginPath();  
+      ctx.arc(s.x,s.y,s.radius*s.life,0,Math.PI*2);  
+      ctx.fillStyle=`rgba(${color},${s.life})`;  
+      ctx.shadowBlur=5;  
+      ctx.shadowColor=`rgba(${color},.8)`;  
+      ctx.fill();  
+      ctx.shadowBlur=0;  
+    }  
+  }  
+}  
+  
+let maskDirty=true;  
+const originalRender=NumberWheel.prototype.render;  
+NumberWheel.prototype.render=function(){  
+  originalRender.call(this);  
+  maskDirty=true;  
+};  
+  
+function resize(){  
+  dpr=Math.min(window.devicePixelRatio||1,2);  
+  W=innerWidth;H=innerHeight;  
+  canvas.width=W*dpr;  
+  canvas.height=H*dpr;  
+  canvas.style.width=W+"px";  
+  canvas.style.height=H+"px";  
+  ctx.setTransform(dpr,0,0,dpr,0,0);  
+  particles=[];  
+  for(let i=0;i<COUNT;i++)particles.push(createParticle(true));  
+  sparks=[];  
+  maskDirty=true;  
+}  
+window.addEventListener("resize",resize);  
+resize();  
+  
+function animate(){  
+  currentSpeed+=(targetSpeed-currentSpeed)*.025;  
+  wheels.forEach(w=>w.update());  
+  
+  if(maskDirty){  
+    buildLogoMask();  
+    maskDirty=false;  
+  }  
+  
+  ctx.clearRect(0,0,W,H);  
+  const rainSpeed=currentSpeed*.4;  
+  const color=isDMX?"255,35,58":"255,255,255";  
+  
+  for(const p of particles){  
+    const oldX=p.x,oldY=p.y;  
+    p.y+=p.speed*rainSpeed;  
+    p.x+=p.drift*Math.abs(rainSpeed);  
+    p.phase+=p.pulse;  
+    const light=p.opacity*(.55+Math.sin(p.phase)*.45);  
+  
+    if(rainSpeed>0&&p.y>H+5){  
+      p.y=random(-50,-5);p.x=random(0,W);p.hit=false;  
+    }  
+    if(rainSpeed<0&&p.y<-5){  
+      p.y=random(H+5,H+50);p.x=random(0,W);p.hit=false;  
+    }  
+  
+    const steps=Math.max(1,Math.ceil(Math.abs(p.y-oldY)/2));  
+    let touchingLogo=false;  
+  
+    for(let j=0;j<=steps;j++){  
+      const t=j/steps;  
+      const testX=oldX+(p.x-oldX)*t;  
+      const testY=oldY+(p.y-oldY)*t;  
+  
+      if(checkLogoCollision(testX,testY)){  
+        touchingLogo=true;  
+        if(!p.hit){createSpark(testX,testY);p.hit=true}  
+        break;  
+      }  
+    }  
+    if(!touchingLogo)p.hit=false;  
+  
+    ctx.beginPath();  
+    ctx.arc(p.x,p.y,p.radius,0,Math.PI*2);  
+    ctx.fillStyle=`rgba(${color},${light})`;  
+    ctx.fill();  
+  }  
+  
+  animateSparks();  
+  requestAnimationFrame(animate);  
+}  
+animate();  
+</script>  
+</body>  
+</html>
