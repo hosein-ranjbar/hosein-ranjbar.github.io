@@ -83,6 +83,17 @@ h1 span{animation:none;background:linear-gradient(160deg,rgba(255,255,255,.42),r
 .say p{font-size:clamp(34px,min(5.5vw,9vh),72px);max-width:900px;margin:auto}
 .end h2{font-size:clamp(48px,9vw,112px)}
 h1 span{background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255,.62) 45%,rgba(255,255,255,.85));-webkit-background-clip:text;background-clip:text;-webkit-text-stroke:1px rgba(255,255,255,.4);filter:drop-shadow(0 10px 22px rgba(0,0,0,.45))}
+.say{height:260vh;padding:0}
+.frame,.stage,.pin{position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden}
+.frame{display:flex;align-items:center;justify-content:center;padding:64px 24px 24px}
+.say p{position:static;transform:none}
+h1{top:50%;left:0;right:0;translate:0 -50%}
+h1 span:first-child{transform:translateX(calc(var(--p,0) * -7vw))}
+h1 span:last-child{transform:translateX(calc(var(--p,0) * 7vw))}
+.pin{padding-top:56px}
+.card{height:min(300px,56vh)}
+.end{min-height:100vh;min-height:100dvh}
+@media(prefers-reduced-motion:reduce){.say{height:auto}.frame,.stage,.pin{position:static;height:auto;padding-block:80px}.stage{min-height:100vh}}
 </style>
 </head>
 <body>
@@ -100,7 +111,7 @@ h1 span{background:linear-gradient(160deg,rgba(255,255,255,.95),rgba(255,255,255
 </section>
 
 <section class="say">
-  <p class="big" id="say">I build digital products, software and interactive experiences that feel simple and alive.</p>
+  <div class="frame"><p class="big" id="say">I build digital products, software and interactive experiences that feel simple and alive.</p></div>
 </section>
 
 <section class="skills" id="skills">
@@ -145,6 +156,7 @@ function measure(){
   skills.style.height=(innerHeight+dist*1.8)+'px';
   wake();
 }
+const screens=[[hero,hero.firstElementChild],[say.closest('section'),say.parentElement],[skills,skills.firstElementChild],[end,end]];
 function update(t){
   const dt=last?Math.min(t-last,50):16;
   last=t;
@@ -154,11 +166,17 @@ function update(t){
   bar.style.transform=`scaleX(${clamp(y/max)})`;
   if(!still){
     hero.style.setProperty('--p',clamp(y/(hero.offsetHeight-vh)));
-    const s=say.parentElement.getBoundingClientRect();
-    const lit=clamp((vh*.6-s.top-lag)/(s.height-vh*.6))*words.length;
+    const s=say.closest('section').getBoundingClientRect();
+    const lit=clamp((vh*.2-s.top-lag)/(s.height-vh))*words.length;
     words.forEach((w,i)=>w.style.opacity=i<lit?1:.14);
     const k=skills.getBoundingClientRect();
     track.style.transform=`translate3d(${-clamp((-k.top-lag)/(skills.offsetHeight-vh||1))*dist}px,0,0)`;
+    for(const [sec,box] of screens){
+      const r=sec.getBoundingClientRect();
+      const o=clamp(Math.min(vh-r.top-lag,sec===end?vh:r.bottom+lag)/vh*2-1);
+      box.style.opacity=o;
+      box.style.pointerEvents=o?'':'none';
+    }
     end.style.setProperty('--e',clamp(1-(end.getBoundingClientRect().top+lag)/vh));
   }
   if(y!==scrollY)requestAnimationFrame(update);
