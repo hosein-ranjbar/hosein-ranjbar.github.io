@@ -97,6 +97,7 @@ h1 span:last-child{transform:translateX(calc(var(--p,0) * 7vw))}
 .hint svg{display:block;width:16px;height:16px;fill:none;stroke:#fff;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px #aab4ff);animation:nudge 2.8s ease-in-out infinite}
 @keyframes nudge{50%{transform:translateY(5px)}}
 .liquid i.g{background:#24e08a;left:36%;top:6%;width:48%;height:48%;animation-duration:19s;animation-delay:-9s}
+.liquid{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 </style>
 </head>
 <body>
@@ -190,6 +191,39 @@ addEventListener('scroll',wake,{passive:true});
 addEventListener('resize',measure);
 document.fonts.ready.then(measure);
 measure();
+})();
+</script>
+<script>
+(()=>{
+const blob=document.querySelector('.liquid');
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+let anim,last=-1;
+function jelly(){
+  if(anim&&anim.playState==='running'&&anim.currentTime<500)return;
+  let d;
+  do{d=Math.floor(Math.random()*8)}while(d===last);
+  last=d;
+  const x=Math.cos(d*Math.PI/4), y=Math.sin(d*Math.PI/4);
+  const move=k=>`${x*k}px ${y*k}px`;
+  const squash=k=>`${1+k*(Math.abs(x)-Math.abs(y)*.7)} ${1+k*(Math.abs(y)-Math.abs(x)*.7)}`;
+  const from={translate:getComputedStyle(blob).translate,scale:getComputedStyle(blob).scale};
+  if(anim)anim.cancel();
+  const ease='cubic-bezier(.45,0,.55,1)';
+  anim=blob.animate([
+    from,
+    {translate:move(34),scale:squash(.11),offset:.22},
+    {translate:move(-13),scale:squash(-.06),offset:.46},
+    {translate:move(6),scale:squash(.03),offset:.68},
+    {translate:move(-2),scale:squash(-.012),offset:.85},
+    {translate:'0px 0px',scale:'1 1'}
+  ].map(f=>({...f,easing:ease})),{duration:2800});
+  blob.querySelectorAll('i').forEach((el,i)=>{
+    el.getAnimations().filter(n=>n.id==='wave').forEach(n=>n.cancel());
+    el.animate([{translate:'0px 0px'},{translate:move(26-i*4),offset:.35},{translate:move(-8),offset:.7},{translate:'0px 0px'}],
+      {duration:3000,delay:i*110,easing:'ease-in-out',id:'wave'});
+  });
+}
+blob.addEventListener('pointerdown',jelly);
 })();
 </script>
 </body>
