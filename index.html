@@ -94,6 +94,9 @@ h1 span:last-child{transform:translateX(calc(var(--p,0) * 7vw))}
 .card{height:min(300px,56vh)}
 .end{min-height:100vh;min-height:100dvh}
 @media(prefers-reduced-motion:reduce){.say{height:auto}.frame,.stage,.pin{position:static;height:auto;padding-block:80px}.stage{min-height:100vh}}
+.hint svg{display:block;width:16px;height:16px;fill:none;stroke:#fff;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px #aab4ff);animation:nudge 2.8s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateY(5px)}}
+.liquid i.g{background:#24e08a;left:36%;top:6%;width:48%;height:48%;animation-duration:19s;animation-delay:-9s}
 </style>
 </head>
 <body>
@@ -104,9 +107,9 @@ h1 span:last-child{transform:translateX(calc(var(--p,0) * 7vw))}
 <main>
 <section class="hero" id="hero">
   <div class="stage">
-    <div class="liquid" aria-hidden="true"><i></i><i></i><i></i><div class="glass"></div></div>
+    <div class="liquid" aria-hidden="true"><i></i><i></i><i></i><i class="g"></i><div class="glass"></div></div>
     <h1><span>Hossein</span> <span>Ranjbar</span></h1>
-    <div class="hint">Scroll</div>
+    <div class="hint" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2v11M3.5 8.5 8 13l4.5-4.5"/></svg></div>
   </div>
 </section>
 
